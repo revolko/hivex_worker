@@ -11,8 +11,9 @@ defmodule HivexWorker.Application do
     worker_key = Application.fetch_env!(:hivex_worker, :worker_key) |> Base.encode64()
 
     children = [
+      HivexWorker.RegisteredServers,
       HivexWorker.Handlers.ImagesHandler,
-      HivexWorker.Handler,
+      HivexWorker.Handlers.ContainersHandler,
       {HivexWorker.HiveConnection,
        uri:
          "#{queen_hostname}:#{queen_port}/socket/websocket?" <>

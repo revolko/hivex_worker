@@ -37,7 +37,7 @@ defmodule HivexWorker.HiveConnection do
       socket: socket
     )
 
-    with :ok <- Handler.handle_request(event, message, socket) do
+    with :ok <- Handler.handle_request(event, message) do
       {:ok, socket}
     else
       {:error, reason} ->

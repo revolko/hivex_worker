@@ -15,6 +15,11 @@ defmodule HivexWorker.HiveConnection do
     Slipstream.start_link(__MODULE__, args, name: __MODULE__)
   end
 
+  # TODO: handle worker not being joined
+  def send_reply(event, status, id) do
+    GenServer.cast(__MODULE__, {:reply_to_queen, event, status, id})
+  end
+
   @impl Slipstream
   def init(config) do
     Logger.debug(message: "Connecting to the Hive")
@@ -48,6 +53,14 @@ defmodule HivexWorker.HiveConnection do
 
         {:stop, reason, socket}
     end
+  end
+
+  @impl Slipstream
+  def handle_cast({:reply_to_queen, event, status, id}, socket) do
+    worker_id = Application.fetch_env!(:hivex_worker, :worker_id)
+    push(socket, "#{@topic_prefix}:#{worker_id}", event, %{"status" => status, "id" => id})
+
+    {:noreply, socket}
   end
 
   @impl Slipstream

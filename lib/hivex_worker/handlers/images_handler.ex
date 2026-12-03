@@ -7,6 +7,8 @@ defmodule HivexWorker.Handlers.ImagesHandler do
 
   use GenServer
 
+  alias HivexWorker.HiveConnection
+
   def start_link(args) do
     GenServer.start_link(__MODULE__, args, name: __MODULE__)
   end
@@ -18,7 +20,8 @@ defmodule HivexWorker.Handlers.ImagesHandler do
 
   @impl true
   def handle_cast(
-        {"build_image", %{"name" => name, "remote_url" => remote_url, "tag" => tag} = image},
+        {"build_image" = event,
+         %{"id" => id, "name" => name, "remote_url" => remote_url, "tag" => tag} = image},
         state
       ) do
     Logger.info(
@@ -32,9 +35,7 @@ defmodule HivexWorker.Handlers.ImagesHandler do
         image: image
       )
 
-      # TODO: notify queen about success
-
-      {:noreply, state}
+      HiveConnection.send_reply(event, :ok, id)
     else
       {:error, reason} ->
         Logger.error(
@@ -42,13 +43,17 @@ defmodule HivexWorker.Handlers.ImagesHandler do
           reason: reason
         )
 
-        # TODO: notify queen about failure
-        {:noreply, state}
+        HiveConnection.send_reply(event, :error, id)
     end
+
+    {:noreply, state}
   end
 
   @impl true
-  def handle_cast({"pull_image", %{"name" => name, "tag" => tag} = image}, state) do
+  def handle_cast(
+        {"pull_image" = event, %{"id" => id, "name" => name, "tag" => tag} = image},
+        state
+      ) do
     Logger.info(
       message: "Pulling image",
       image: image
@@ -60,18 +65,27 @@ defmodule HivexWorker.Handlers.ImagesHandler do
         image: image
       )
 
-      # TODO: notify queen about success
-
-      {:noreply, state}
+      HiveConnection.send_reply(event, :ok, id)
     else
       {:error, reason} ->
         Logger.error(
-          message: "Failed to build the image",
+          message: "Failed to pull the image",
           reason: reason
         )
 
-        # TODO: notify queen about failure
-        {:noreply, state}
+        HiveConnection.send_reply(event, :error, id)
     end
+
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast(request, state) do
+    Logger.error(
+      message: "Unrecognized request",
+      request: request
+    )
+
+    {:noreply, state}
   end
 end

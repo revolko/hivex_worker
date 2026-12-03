@@ -11,6 +11,7 @@ defmodule HivexWorker.Handlers.ContainersHandler do
   use GenServer
 
   alias DockerEx.Containers
+  alias HivexWorker.HiveConnection
   alias HivexWorker.RegisteredServers
 
   def start_link(args) do
@@ -24,8 +25,9 @@ defmodule HivexWorker.Handlers.ContainersHandler do
 
   @impl true
   def handle_cast(
-        {"create_container",
+        {"create_container" = event,
          %{
+           "id" => id,
            "name" => name,
            "image_name" => image_name,
            "container_port" => container_port,
@@ -64,24 +66,25 @@ defmodule HivexWorker.Handlers.ContainersHandler do
           )
 
           RegisteredServers.register_proxy_connection(name, pid)
-          # TODO: reply to queen
-          {:noreply, state}
+          HiveConnection.send_reply(event, :ok, id)
         else
           {:error, reason} ->
             Logger.error(message: "Failed to start/register container", reason: reason)
             Containers.delete_container(container_id, force: true)
-            {:noreply, state}
+            HiveConnection.send_reply(event, :error, id)
         end
 
       {:error, reason} ->
         Logger.error(message: "Failed to create container", reason: reason)
-        {:noreply, state}
+        HiveConnection.send_reply(event, :error, id)
     end
+
+    {:noreply, state}
   end
 
   # delete is destructive best effort; queen does not care about the result
   @impl true
-  def handle_cast({"delete_container", %{"name" => name}}, state) do
+  def handle_cast({"delete_container" = event, %{"id" => id, "name" => name}}, state) do
     case Containers.delete_container(name, force: true) do
       {:ok, _} -> Logger.debug(message: "Container deleted", name: name)
       _ -> Logger.warning(message: "Failed to delete container", name: name)
@@ -95,6 +98,17 @@ defmodule HivexWorker.Handlers.ContainersHandler do
     end
 
     Logger.info(message: "Container deleted", name: name)
+    HiveConnection.send_reply(event, :ok, id)
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast(request, state) do
+    Logger.error(
+      message: "Unrecognized request",
+      request: request
+    )
+
     {:noreply, state}
   end
 

@@ -80,6 +80,27 @@ defmodule HivexWorker.Handlers.ImagesHandler do
   end
 
   @impl true
+  def handle_cast(
+        {"import_image" = event, %{"id" => id, "archived_image" => archived_image}},
+        state
+      ) do
+    Logger.info(message: "Importing image", image_id: id)
+
+    with {:ok, [%{"stream" => "Loaded image" <> _}]} <-
+           DockerEx.Images.import_image(archived_image) do
+      Logger.info(message: "Image imported successfully", image_id: id)
+
+      HiveConnection.send_reply(event, :ok, id)
+    else
+      {_status, reason} ->
+        Logger.error(message: "Failed to import the image", reason: reason)
+        HiveConnection.send_reply(event, :error, id)
+    end
+
+    {:noreply, state}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.error(
       message: "Unrecognized request",

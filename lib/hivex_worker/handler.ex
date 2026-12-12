@@ -18,7 +18,8 @@ defmodule HivexWorker.Handler do
    * `request`
 
   """
-  def handle_request(event, request) when event in ["pull_image", "build_image"] do
+  def handle_request(event, request)
+      when event in ["pull_image", "build_image", "import_image"] do
     GenServer.cast(Handlers.ImagesHandler, {event, request})
   end
 

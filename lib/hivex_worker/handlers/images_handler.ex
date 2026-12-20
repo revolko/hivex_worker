@@ -81,17 +81,24 @@ defmodule HivexWorker.Handlers.ImagesHandler do
 
   @impl true
   def handle_cast(
-        {"import_image" = event, %{"id" => id, "archived_image" => archived_image}},
+        {"import_image" = event,
+         %{"id" => id, "name" => name, "tag" => tag, "archived_image" => archived_image}},
         state
       ) do
     Logger.info(message: "Importing image", image_id: id)
 
-    with {:ok, [%{"stream" => "Loaded image" <> _}]} <-
+    with {:ok, archived_image} <- Base.decode64(archived_image),
+         {:ok, [%{"stream" => "Loaded image: " <> ^name <> ":" <> ^tag <> _}]} <-
            DockerEx.Images.import_image(archived_image) do
       Logger.info(message: "Image imported successfully", image_id: id)
 
       HiveConnection.send_reply(event, :ok, id)
     else
+      {:ok, [%{"stream" => "Loaded image:" <> _ = response}]} ->
+        Logger.error(message: "Failed to import the image: Name mismatch", reason: response)
+        # TODO: delete image
+        HiveConnection.send_reply(event, :error, id)
+
       {_status, reason} ->
         Logger.error(message: "Failed to import the image", reason: reason)
         HiveConnection.send_reply(event, :error, id)

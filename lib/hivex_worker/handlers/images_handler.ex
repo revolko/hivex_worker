@@ -108,6 +108,26 @@ defmodule HivexWorker.Handlers.ImagesHandler do
   end
 
   @impl true
+  def handle_cast(
+        {"delete_image" = event, %{"id" => id, "name" => name, "tag" => tag}},
+        state
+      ) do
+    Logger.info(message: "Deleting image", image_id: id)
+
+    with {:ok, _} <- "#{name}:#{tag}" |> DockerEx.Images.delete_image() do
+      Logger.info(message: "Image deleted successfully", image_id: id)
+
+      HiveConnection.send_reply(event, :ok, id)
+    else
+      {_status, reason} ->
+        Logger.error(message: "Failed to delete the image", reason: reason)
+        HiveConnection.send_reply(event, :error, id)
+    end
+
+    {:noreply, state}
+  end
+
+  @impl true
   def handle_cast(request, state) do
     Logger.error(
       message: "Unrecognized request",

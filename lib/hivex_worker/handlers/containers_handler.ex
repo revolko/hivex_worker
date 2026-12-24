@@ -32,7 +32,45 @@ defmodule HivexWorker.Handlers.ContainersHandler do
            "image_name" => image_name,
            "container_port" => container_port,
            "host_port" => host_port,
-           "proxy_port" => proxy_port
+           "private" => true
+         }},
+        state
+      ) do
+    Logger.info(
+      message: "Creating private container",
+      name: name,
+      image: image_name,
+      container_port: container_port
+    )
+
+    with {:ok, _container_id} <-
+           initialize_container(name, image_name, container_port, host_port, []) do
+      Logger.info(
+        message: "Container started",
+        name: name
+      )
+
+      HiveConnection.send_reply(event, :ok, id)
+    else
+      {:error, reason} ->
+        Logger.error(message: "Failed to initialize container", reason: reason)
+        HiveConnection.send_reply(event, :error, id)
+    end
+
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast(
+        {"create_container" = event,
+         %{
+           "id" => id,
+           "name" => name,
+           "image_name" => image_name,
+           "container_port" => container_port,
+           "host_port" => host_port,
+           "proxy_port" => proxy_port,
+           "private" => false
          }},
         state
       ) do
@@ -50,32 +88,19 @@ defmodule HivexWorker.Handlers.ContainersHandler do
       proxy_listener_port: to_port(proxy_port)
     }
 
-    case create_container(
-           name,
-           image_name,
-           container_port,
-           host_port,
-           []
-         ) do
-      {:ok, %{"Id" => container_id}} ->
-        with {:ok, _} <- Containers.start_container(container_id),
-             {:ok, pid} <- HivexProxyClient.ConnectionsSupervisor.register_server(server) do
-          Logger.info(
-            message: "Container started",
-            name: name
-          )
+    with {:ok, _container_id} <-
+           initialize_container(name, image_name, container_port, host_port, []),
+         {:ok, pid} <- HivexProxyClient.ConnectionsSupervisor.register_server(server) do
+      Logger.info(
+        message: "Container started and registered",
+        name: name
+      )
 
-          RegisteredServers.register_proxy_connection(name, pid)
-          HiveConnection.send_reply(event, :ok, id)
-        else
-          {:error, reason} ->
-            Logger.error(message: "Failed to start/register container", reason: reason)
-            Containers.delete_container(container_id, force: true)
-            HiveConnection.send_reply(event, :error, id)
-        end
-
+      RegisteredServers.register_proxy_connection(name, pid)
+      HiveConnection.send_reply(event, :ok, id)
+    else
       {:error, reason} ->
-        Logger.error(message: "Failed to create container", reason: reason)
+        Logger.error(message: "Failed to initialize or register container", reason: reason)
         HiveConnection.send_reply(event, :error, id)
     end
 
@@ -143,4 +168,13 @@ defmodule HivexWorker.Handlers.ContainersHandler do
   # TODO: enforce the correct port format on queen side
   defp to_port(port) when is_integer(port), do: port
   defp to_port(port) when is_binary(port), do: String.to_integer(port)
+
+  defp initialize_container(name, image_name, container_port, host_port, env) do
+    with {:ok, %{"Id" => container_id}} <-
+           create_container(name, image_name, container_port, host_port, env),
+         {:ok, _} <- Containers.start_container(container_id) do
+      Logger.debug(message: "Container started", name: name)
+      {:ok, container_id}
+    end
+  end
 end

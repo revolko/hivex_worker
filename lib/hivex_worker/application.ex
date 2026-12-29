@@ -14,6 +14,7 @@ defmodule HivexWorker.Application do
       HivexWorker.RegisteredServers,
       HivexWorker.Handlers.ImagesHandler,
       HivexWorker.Handlers.ContainersHandler,
+      HivexWorker.Handlers.VolumesHandler,
       {HivexWorker.HiveConnection,
        uri:
          "#{queen_hostname}:#{queen_port}/socket/websocket?" <>

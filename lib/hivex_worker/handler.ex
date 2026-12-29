@@ -27,4 +27,8 @@ defmodule HivexWorker.Handler do
       when event in ["create_container", "delete_container"] do
     GenServer.cast(Handlers.ContainersHandler, {event, request})
   end
+
+  def handle_request(event, request) when event in ["create_volume", "delete_volume"] do
+    GenServer.cast(Handlers.VolumesHandler, {event, request})
+  end
 end

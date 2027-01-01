@@ -32,7 +32,8 @@ defmodule HivexWorker.Handlers.ContainersHandler do
            "image_name" => image_name,
            "container_port" => container_port,
            "host_port" => host_port,
-           "private" => true
+           "private" => true,
+           "mounts" => mounts
          }},
         state
       ) do
@@ -44,7 +45,7 @@ defmodule HivexWorker.Handlers.ContainersHandler do
     )
 
     with {:ok, _container_id} <-
-           initialize_container(name, image_name, container_port, host_port, []) do
+           initialize_container(name, image_name, container_port, host_port, [], mounts) do
       Logger.info(
         message: "Container started",
         name: name
@@ -70,7 +71,8 @@ defmodule HivexWorker.Handlers.ContainersHandler do
            "container_port" => container_port,
            "host_port" => host_port,
            "proxy_port" => proxy_port,
-           "private" => false
+           "private" => false,
+           "mounts" => mounts
          }},
         state
       ) do
@@ -89,7 +91,7 @@ defmodule HivexWorker.Handlers.ContainersHandler do
     }
 
     with {:ok, _container_id} <-
-           initialize_container(name, image_name, container_port, host_port, []),
+           initialize_container(name, image_name, container_port, host_port, [], mounts),
          {:ok, pid} <- HivexProxyClient.ConnectionsSupervisor.register_server(server) do
       Logger.info(
         message: "Container started and registered",
@@ -147,7 +149,7 @@ defmodule HivexWorker.Handlers.ContainersHandler do
       {:error, :noproc}
   end
 
-  defp create_container(name, image_name, container_port, host_port, env) do
+  defp create_container(name, image_name, container_port, host_port, env, mounts) do
     host_ip = "127.0.0.1"
 
     create_body = %Containers.CreateContainer{
@@ -157,7 +159,8 @@ defmodule HivexWorker.Handlers.ContainersHandler do
           "#{container_port}" => [
             %{"HostIp" => host_ip, "HostPort" => "#{host_port}"}
           ]
-        }
+        },
+        "Mounts" => mounts
       },
       Env: env
     }
@@ -169,9 +172,9 @@ defmodule HivexWorker.Handlers.ContainersHandler do
   defp to_port(port) when is_integer(port), do: port
   defp to_port(port) when is_binary(port), do: String.to_integer(port)
 
-  defp initialize_container(name, image_name, container_port, host_port, env) do
+  defp initialize_container(name, image_name, container_port, host_port, env, mounts) do
     with {:ok, %{"Id" => container_id}} <-
-           create_container(name, image_name, container_port, host_port, env),
+           create_container(name, image_name, container_port, host_port, env, mounts),
          {:ok, _} <- Containers.start_container(container_id) do
       Logger.debug(message: "Container started", name: name)
       {:ok, container_id}
